@@ -1,7 +1,7 @@
 # codescan — roadmap
 
 Date: 2026-06-11
-Last reviewed: 2026-08-17 (pre-v0.36.4 sweep — see the last four change-history rows)
+Last reviewed: 2026-12-06 (YAML + mangling dependency swap — see the first change-history row)
 Status: living overview
 Owner: Fred (sponsor) + agent collaborators
 Audience: maintainers (private — lives under `.claude/plans/`)
@@ -65,9 +65,13 @@ Hierarchical map: each **stream** → its **features** (each links to its
 > on-demand materialisation itself was retired by its own measurement.
 > Successor ✅ merged 2026-08-09 (PR #99): derisking closed the last output divergence,
 > and the option **inverted to `SkipCompiledDependencies` (compiled deps ON by default)**.
-> ⚠️ **that flip is being REVERTED for v0.36.4** (decided 2026-08-17):
-> it was measured as the cause of the Windows CI slowdown, and it costs no fidelity either way —
-> so it goes back to opt-in, on cold-cache cost alone.
+> ✅ **that flip was REVERTED for v0.36.4**, merged 2026-08-17 as PR #120: the field is
+> `CompiledDependencies`, opt-in. It costs no fidelity either way, so the default is decided on cost
+> alone — and no configuration wins in every cache state, so it goes to the one with no bad case.
+> A single scan from a clean checkout pays the whole closure compile and gets nothing back; a CI job
+> running hundreds of scans over one closure amortises it, which is why the test harness now opts in
+> (`CODESCAN_TEST_LOADER` / `-tags=testloader_*`) while the library does not. See
+> `.github/workflows/loader-conformance.yml`, which runs the suite once per loader.
 
 - ✅ v0.36.4 [Standalone CLI `cmd/genspec`](archive/genspec-cli.md) · (ii) · PR #111 + #114 — with the shared
   `cmd/internal/{cliopts,cliconf}` the TUI and the wasi command now both drive
@@ -97,7 +101,7 @@ Hierarchical map: each **stream** → its **features** (each links to its
 - 🔷 v0.39 [Godoc-identifier prefix on swagger:operation](features/godoc-identifier-prefix.md) · (i)
 
 **11. LSP & IDE** ⬜ — `vision.md`; PR-stunt sibling to Stream 6.
-- 🔷 v0.38 [Token-level YAML positions](features/yaml-token-positions.md) · (i)
+- 🔷 v0.38 ⏳ [Token-level YAML positions](features/yaml-token-positions.md) · (i) · library swap ✅ 2026-12-06
 - 🔷 v0.38 [Column precision beyond ASCII](features/column-precision-unicode.md) · (i)
 
 **Cross-cutting features** — no dedicated stream (origins i/ii); ride whichever stream next touches their seam.
@@ -768,9 +772,10 @@ becomes cheap to start:
   columns past the first multi-byte rune. Fix lives in `stripLine`
   (`internal/parsers/grammar/...`). Must land before the LSP
   becomes correct for non-ASCII content.
-- **`forthcoming-features.md` §3.1 — `goccy/go-yaml` POC for
-  token-level YAML positions.** Today the YAML sub-parser
-  (`internal/parsers/yaml/`) gives coarse positions. LSP wants to
+- **`forthcoming-features.md` §3.1 — token-level YAML positions.**
+  ✅ 2026-12-06: the YAML sub-parser (`internal/parsers/yaml/`) now runs on
+  `go-openapi/go-yaml` (the goccy fork), so the POC is moot; the positions are
+  available but nothing reports them yet. LSP wants to
   highlight the specific key inside a 20-line embedded YAML block;
   that needs token-level positions. Q28's duplicate-mapping-key
   surface (memory `project_grammar_parser_migration`) is one
@@ -783,7 +788,7 @@ becomes cheap to start:
 | L-server | `cmd/codescan-lsp` (or `go-openapi/codescan-lsp` repo) — LSP server skeleton (stdio + tcp); document sync; workspace folders | ⬜ | reuses scanner + grammar as a library |
 | L-diag | Push diagnostics on document save / on change (debounced); reuse `OnDiagnostic`; map `grammar.Diagnostic` → `lsp.Diagnostic` | ⬜ | needs §4.1 column fix for correctness on non-ASCII |
 | L-pos | Position translation layer (grammar `Pos` ↔ LSP `Position` UTF-16) | ⬜ | depends on §4.1 |
-| L-yaml | YAML sub-block diagnostics with token positions inside the embedded block | ⬜ | depends on §3.1 (`goccy/go-yaml` POC) |
+| L-yaml | YAML sub-block diagnostics with token positions inside the embedded block | ⬜ | §3.1 library swap ✅ (go-openapi/go-yaml); position mapping open |
 | L-goto | Go-to-definition: annotation site ↔ spec node ↔ Go type decl | ⬜ | depends on Stream 5 `LX-join` |
 | L-refs | Find references: `$ref` resolution + reverse map | ⬜ | depends on Stream 5 `LX-refs` |
 | L-complete | Completion provider: keyword catalog from grammar tables, contextual on block kind | ⬜ | needs context-aware grammar surface query |
@@ -859,8 +864,10 @@ Everything the previous version of this list named has since shipped, except `V-
 What is genuinely startable now, in rough order of leverage:
 
 - **`V-imodel`** (Stream 8) — opens the OAI v3 valve, and is the only item here that gates another
-  whole stream. Shaping plan: `internal-document-model.md`. Its one external unknown (the go-openapi
-  JSON Document core) is D1 in that plan.
+  whole stream. Shaping plan: `internal-document-model.md`. Its external unknown (the go-openapi
+  JSON Document core) was **answered 2026-08-17**: `core/json` is real and tagged, `core/oai` does not exist in
+  any branch. So the *first* increment is unblocked and non-breaking (emits `*spec.Swagger`) — D1a in that plan.
+  The exposure moved to **D1b**, the target of the second renderer, which gates only the release-visible step.
 - **`B-batch-verify-only`** (Stream 9) — the cheapest visible delivery left in the project: the fixes
   shipped, the verdicts are written in the four `archive/backlog-triaged-*.md` ledgers, and nothing has
   been posted back to go-swagger. No code, ungated since 2026-07-30.
@@ -918,6 +925,7 @@ What is genuinely startable now, in rough order of leverage:
 
 | Date       | Change |
 |------------|--------|
+| 2026-12-06 | **YAML and mangling dependencies replaced** (codescan `master`, 4 commits, unpushed at the time). (1) Every YAML reader moved from `go.yaml.in/yaml/v3` to `go-openapi/go-yaml` v0.0.3 (`6d371ea`): annotation bodies resolve as YAML 1.1 with duplicate keys allowed, `.codescan.yaml` is strict 1.2, YAML output keeps the JSON key order. (2) Bodies convert with `codec.ToJSON` (`e5580f2`), ~2× faster, 19× less memory; a repeated key now keeps its **first** value. (3) `swag/mangling` replaced by `go-openapi/codegen/mangling` v0.0.9 (`e26d815`); `GoMangler.JSONName` added to codegen for interface-method names; a leading number in a deconflicted name is spelled out (`X2637…` → `TwoThousand…`). Token-level YAML positions: ⏳, see `features/yaml-token-positions.md`. |
 | 2026-08-17 | **Pre-v0.36.4 sweep — what this review found.** The roadmap had gone nine days stale while 99 commits and ten PRs landed. Reconciled: Stream 6 🔶→**✅ shipped / 🔶 round 2** (its gate table cleared — #91, #92, #98 all merged); Stream 8 gained `V-cli` ✅ and the compiled-dependencies default flip (PR #99); Stream 9's `B-triage-drop` + `B-triage-batches` ⬜→**✅ superseded** (triage completed 236/236 with 0 open 🛠 back on 2026-06-17 and the roadmap never noticed), leaving **`B-batch-verify-only` as the single piece of Stream 9 work left — and it is pure delivery, not code**. Flagged: **`V-imodel`, the published headline for v0.37.0 (September), has no plan document** — only a rambling. |
 | 2026-08-17 | **Three threads running this week are only partly tracked.** (1) *Vulns* — `security.md` is current except that its "someday" item 4 (control characters from scanned source into the terminal) is **being built right now**: an `internal/ux/safetext` package plus four `escape_test.go` files, uncommitted on `fix/tui-esc-vuln`. Its own plan still calls it filed-as-someday. (2) *goreleaser* — worktree `ci/goreleaser-cli-tools`, **no commits and no plan**; the requirements are stranded in `wasi-round2.md` C10–C12 (a `wasip1/wasm` artifact, publishing the export-data artefact, a WASI runtime in CI, wasmtime vs wazero) and in `archive/genspec-cli.md` Open 2 (bump the command module's `require` so `go install …/cmd/genspec@latest` resolves). (3) *Windows perf* — branch `test/windows-cache`, **no plan**; it is a `ci-workflows` pin bump to an unreleased v0.6.0 SHA that colocalizes the build cache on the project's drive. |
 | 2026-08-17 | **Decisions taken the same day this review raised them.** (1) **Compiled dependencies revert to opt-in** — Fred completed the Windows diagnostic and confirmed the CI slowdown *is* that flag, so the two threads that opened this week as separate problems were one, and the fix and the correct default are the same change. Implementation started in parallel. v0.36.4 therefore carries no behaviour change and a patch number is honest. (2) **The release checklist becomes a dress rehearsal** in a private repo — the whole codebase copied, tagged and released repeatedly until the new shared release workflow is proven to support goreleaser. A release is the one workflow that cannot be practised in place, and half of what this release changes (a new command module, a shared package pair, a multi-module tag set with `fixtures`→`testdata` renamed across a tag boundary) only misbehaves *at* the tag. (3) **`hack/browser` retired** — a prototype remnant; deleting it retires a finding class rather than defending it. (4) The TUI escape work **merged** as PR #119, deliberately excluding the OSC 52 clipboard: escape sequences codescan *writes* are fine, ones it *relays from scanned source* are not. |

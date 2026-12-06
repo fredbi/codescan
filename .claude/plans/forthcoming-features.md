@@ -69,7 +69,7 @@ title → file · stream · origin · issues. Markers: **low** = deferred low pr
 - ✅ [Skip-jsonify-interfaces opt-out](features/archive/skip-jsonify-interfaces.md) · Stream — · (ii) · 🔷 v0.36
 - ✅ [`swagger:description` / `swagger:title` overrides](features/archive/swagger-description-override.md) · Stream — · (ii) · 🔷 v0.36
 - ✅ [`DefaultAllOfForEmbeds`](features/archive/default-allof-for-embeds.md) · Stream — · (ii) · 🔷 v0.36
-- ⬜ [Token-level YAML positions](features/yaml-token-positions.md) · Stream 11 · (i) · 🔷 v0.38
+- ⏳ [Token-level YAML positions](features/yaml-token-positions.md) · Stream 11 · (i) · 🔷 v0.38 · library swap ✅ 2026-12-06 (go-openapi/go-yaml); diagnostics open
 - ⬜ [Column precision beyond ASCII](features/column-precision-unicode.md) · Stream 11 · (i) · 🔷 v0.38
 - ⬜ [Godoc-identifier prefix on `swagger:operation`](features/godoc-identifier-prefix.md) · Stream 10 · (i) · 🔷 v0.39
 - ⬜ [Example value coercion (verification)](features/archive/example-values.md) · Stream — · (i) · go-swagger#1268/#2246 · **verify**

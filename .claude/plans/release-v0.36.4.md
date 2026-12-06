@@ -1,6 +1,6 @@
 > [!NOTE]
-> Last revision: 2026-08-17 (rev 3 — compiled-deps default DECIDED: revert, Windows confirmed as its cause;
-> the checklist becomes a private-repo dress rehearsal; `hack/browser` retirement decided)
+> Last revision: 2026-08-17 (rev 4 — compiled-deps revert MERGED as PR #120; the security thread is closed,
+> `SECURITY.md` written; goreleaser is the only thread left)
 
 # Release v0.36.4 — closing the tail
 
@@ -10,11 +10,12 @@ Close v0.36.4 this week. The code is essentially done — 99 commits and ten PRs
 (2026-08-05) — so what is left is a tail of three threads plus a checklist that had scattered itself
 across four other plans and would have been discovered at tag time:
 
-1. 😇 **Vulns** — down to one decision, the `.codescan.yaml` write redirect. The terminal-escape half
-   merged as PR #119.
-2. ⚡ **The Windows perf problem**, which is almost certainly the compiled-dependencies default
-   meeting a permanently cold cache. Likely outcome: revert the default to opt-in.
-3. 🛠️ **goreleaser** for the binaries — the one thread with no prior write-up anywhere.
+1. ✅ 😇 **Vulns** — closed. Escapes merged (PR #119), `hack/browser` retired (#121), the `.codescan.yaml`
+   write redirect fixed and `SECURITY.md`'s threat model written on `config-write-redirect`.
+2. ✅ ⚡ **The Windows perf problem** — the compiled-dependencies default meeting a permanently cold
+   cache. Reverted to opt-in, MERGED as PR #120.
+3. 📝 🛠️ **goreleaser** for the binaries — now the only thread left, and still the one with no prior
+   write-up anywhere.
 
 Plus a release-shape question worth deciding before the tag rather than after: **v0.36.4 currently
 carries a new command and a default-behaviour flip**, which is not what a patch number promises.
@@ -32,7 +33,8 @@ Where the three threads live today:
 |---|---|---|---|
 | terminal escape sequences | `tui-esc-vuln` | ✅ **MERGED** PR #119 (`ef5c149b`) | `security.md` filed it as ♥️ someday, three days before it shipped |
 | goreleaser | `goreleaser-cli-tools` (`.worktrees/ci/goreleaser-cli-tools`) | **empty — no commits** | none; requirements stranded in `wasi-round2.md` + `archive/genspec-cli.md` |
-| Windows perf | `test/windows-cache` | 1 commit, a `ci-workflows` pin bump | none |
+| Windows perf | `test/windows-cache` | ✅ superseded — the default reverted instead, PR #120 | none |
+| `.codescan.yaml` write redirect | `config-write-redirect` | ✅ fixed + `SECURITY.md`, 3 commits, unpushed | `security.md` §Outstanding 1–2 |
 
 The Windows commit bumps all eleven workflow pins from `81c95ab8` to `69ea5ee4` — both labelled v0.6.0,
 so the second is an unreleased SHA of the shared repo, colocalizing the build cache on the project's
@@ -43,8 +45,8 @@ default flip and the Windows problem are treated as one item below rather than t
 
 1. ✅ ⚡ **Compiled-dependencies default — DECIDED: revert.** Windows diagnosed and confirmed; the
    implementation is running in parallel
-2. ⚠️ 😇 **Close the security items** — ✅ escapes merged (PR #119), ✅`hack/browser` retirement merged;
-   the `.codescan.yaml` call is the last one
+2. ✅ 😇 **Close the security items** — all of them: escapes (PR #119), `hack/browser` (#121), the
+   write redirect and the threat model (`config-write-redirect`)
 3. 📝 🛠️ **goreleaser** — what ships, built how, and what it must not foreclose
 4. 📝 🛠️ **Dress-rehearse the release in a private repo** — the checklist becomes a rehearsal
 
@@ -52,9 +54,8 @@ default flip and the Windows problem are treated as one item below rather than t
 
 ### 1. ⚡ The compiled-dependencies default, and Windows
 
-1. ✅ **DECIDED 2026-08-17 (Fred): revert `SkipCompiledDependencies` to opt-in for v0.36.4.** Work
-   started, in parallel with the rest of this plan. The three arguments that supported it, none of them
-   about Windows alone:
+1. ✅ **DONE — MERGED as PR #120, 2026-08-17.** `SkipCompiledDependencies` → `CompiledDependencies`,
+   opt-in. The three arguments that supported it, none of them about Windows alone:
    - `internal/benchmarks/README.md` prices the default at **−55 % warm, 6× slower cold, ~231 MB of
      build cache**. A CI runner is cold by construction, and a first-run user is too.
    - It is the *only* behaviour-affecting default change in the release. Reverting makes v0.36.4 an
@@ -64,8 +65,14 @@ default flip and the Windows problem are treated as one item below rather than t
 2. ✅ **Windows diagnosis CONFIRMED (Fred, 2026-08-17).** No longer a hypothesis: the CI perf problem
    **is** this flag. So the revert is both the correct default and the fix, and the two threads that
    opened this week as separate problems turn out to be one.
-3. 📝 **The revert has a documentation tail — four places, all of which currently state the wrong
-   default.** Easy to ship the code change and leave these:
+   - ⚠️ **But the CI half needed more than the revert.** Reverting made the *test suite* slow, and the
+     `-tags=testloader_compiled` lane recovered almost nothing at first because the setting reached
+     about half the run. Two things were wrong with how it was measured: `go test ./...` from the root
+     module is **not** CI's scope (`go test work ./...` adds `docs/examples`, both command modules and
+     `testdata`), and the proxy runs had no `-race`/`-coverpkg`. Once the setting reached
+     `internal/scanner`, the TUI and the examples, workspace scope went 80.8 s → 36.0 s and CPU
+     452 s → 225 s. Baseline restored.
+3. ✅ **The documentation tail — all four done in PR #120:**
    - `internal/scanner/README.md#compiled-dependencies`
    - the doc-site options reference (`docs/doc-site/usage/options-reference.md`)
    - `.claude/CLAUDE.md`, which says "Unset is the default since v0.36.4 and costs no meaning"
@@ -73,32 +80,42 @@ default flip and the Windows problem are treated as one item below rather than t
 
    Keep the *measurement* wherever it appears — the −55 % warm / 6× cold / ~231 MB figures are the
    reason for the default, and they stay true. What changes is which way round the default sits.
-4. 🔍 **What now happens to `test/windows-cache`?** It was the other candidate explanation, and the
+4. ✅ **What now happens to `test/windows-cache`?** It was the other candidate explanation, and the
    diagnosis did not need it. Two things stay true independently of the cause: colocating the build
    cache on the project drive is probably still worth having on its own merits, and the branch **pins
    an unreleased `ci-workflows` SHA** (`69ea5ee4`, labelled v0.6.0 but not the v0.6.0 tag) — fine for a
    test branch, not fine to merge. If it is kept, it needs a real v0.6.x tag first; if the revert makes
    it pointless, delete the branch rather than leaving it to look like pending work.
 
+   > Branch deleted ; throw-away PR closed.
+   >
+   > The cache colocation is now part of the ci-workflows (unreleased yet) and will stay - but we it did not have
+   > any impact here.
+
 ### 2. 😇 Security
 
-1. ⚠️ **`.codescan.yaml` can redirect where `genspec` writes — Fred's call, still undecided.** Full
-   analysis in `security.md` §Outstanding 1. The recommendation there stands: make `output` (and
-   probably `input`) settable only from a config file the user *named* with `-config`, never from a
-   discovered one — two entries in the existing `notConfigurable` table. It is small and it is inside
-   the stated trust boundary. **This is the last item that can genuinely hold the release**, because
-   shipping the CLI as a release binary is exactly what makes the finding reachable by strangers.
+1. ✅ **`.codescan.yaml` can redirect where `genspec` writes — FIXED** on `config-write-redirect`
+   (3 commits: posture, code & tests, documentation — unpushed, for a morning push).
+   - Not by the route this plan recommended: `notConfigurable` is the *test* guard's excuse list and
+     enforces nothing at runtime, so those two entries would have closed nothing. Nor by the provenance
+     mechanism drafted after it (~100 lines for one caller). Fred cut it to **the option, not the file**:
+     `workdir`, `output` and the TUI's `profile-dir` leave the config schema. Command line only.
+   - ⚠️ **Release-note item**: a project's `.codescan.yaml` can no longer set `workdir`.
+   - 🔍 `document.input` is the one path key still configurable — same shape, milder, and now a small
+     inconsistency with what `SECURITY.md` says. Noted in `security.md` §Outstanding.
 2. ✅ **`tui-esc-vuln` — MERGED**, PR #119 (`ef5c149b`). Shipped as one sanitizer with a two-mode API
    (`safetext.Sanitize` / `SanitizeBlock`) called from 14 sites across 7 files, plus five test suites.
    The one-choke-point question raised while it was uncommitted resolves in its favour — the rule was
    one implementation at the render boundary, and that is what landed.
-3. 📝 😇 **Retire `hack/browser`** — decided 2026-08-17 (Fred): delete it, a remnant of earlier prototypes
+3. ✅ 😇 **Retire `hack/browser`** — MERGED as `0bcfd62e` (#121). Decided 2026-08-17 (Fred): delete it, a remnant of earlier prototypes
    superseded by the playground. Not release-blocking, but it is repo surface a release publishes, and it
    drags two inbound references with it (`hack/doc-site/genspec-wasi/README.md`, `.github/dependabot.yaml`).
    Detail in `security.md` §Outstanding 3.
-4. 📝 😇 📚 **Write `SECURITY.md`'s threat model** (`security.md` §Outstanding 2). It is 3–5 lines and it
-   is the durable deliverable of the whole Aikido exercise; a release that ships binaries is the right
-   moment for it to exist.
+4. ✅ 😇 📚 **`SECURITY.md`'s threat model — WRITTEN** on `config-write-redirect`. Longer than the 3–5
+   lines forecast, because it says its piece per component rather than as one boundary: what the library
+   emits carries the scanned repo's text, the TUI must not let that reach the terminal as instructions,
+   CLI and TUI must not let it choose paths, and the playground's browser-only claim is the playground's
+   rather than `genspec-wasi`'s. Supported version corrected from `0.33.x` while there.
 5. ⚠️ **Build the release binaries with go1.26.6 or later — HALF DONE, and the half that is done is not
    the half that ships.** `govulncheck` reported four findings — `GO-2026-6218` (net/url),
    `GO-2026-6090` (crypto/tls), `GO-2026-5972` (encoding/asn1), `GO-2026-5026` (x/net/idna) — **all
@@ -152,12 +169,23 @@ default flip and the Windows problem are treated as one item below rather than t
    recorded there: once the wasm artifact is published, `update-doc.yml` should *fetch* the pack rather
    than build it, which drops Go from the documentation build, and it is the precondition for ever
    splitting the front-end into `codescan-js`.
+
+   > Not releasing the WASI CLI this round. It works for the playground and that's its primary role.
+   > We'll release it if someone is asking for it.
+
 4. 📝 **Pin the build toolchain in the pipeline** (≥go1.26.6, per §2.4) rather than inheriting the
    runner's. A released binary's stdlib version is a supply-chain fact about the artifact.
+
+   > We **NEVER** use the go version preinstalled on the runner and always use a pinned go-setup action.
+   > For linting, testing, releasing: always.
+
 5. 🔍 **Decide what "released" means for `genspec-wasi`** — a GitHub release asset, or nothing yet. The
    doc site currently builds the pack in CI, so nothing is broken if it stays unpublished; but C13 (how
    the stdlib reaches the browser: 8.4 MB embedded vs 3.7 MB + a cacheable 4.2 MB fetch) becomes much
    easier to answer once there is a published artifact to fetch.
+
+   > For now we don't distribute genspec-wasi outside of our playground in doc-site. We'll see if some
+   > people are interested.
 
 ### 4. 🛠️ The dress rehearsal
 
@@ -189,6 +217,8 @@ and every failure free.
    `toolchain` line for real rather than by reading go.mod.
 5. 📝 **`go install …/cmd/genspec@latest` resolves** from the rehearsal repo. The end-to-end proof, and
    the thing that is currently impossible.
+
+   > The main change occurs in the release workflow in ci-workflows.
 
 **Two cautions for setting the rehearsal up**, both of which would quietly invalidate it:
 

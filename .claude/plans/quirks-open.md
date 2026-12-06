@@ -262,10 +262,18 @@ object into `{string, date-time}`. That is faithful and it is a visible break.
 
 **Related:** `archive/go127-uuid.md` §Appendix (where it surfaced). Note the go1.27 work
 does **not** move this: adding identity-based `recognizeStdUUID` to the canonical
-safe set changes nothing here, because the embed never reaches a recognizer at all
-(verified against `go127_uuid_spec.json` — `Embedder` still emits
-`{object, properties:{name}}`). Witnessed by `TestStdlibUUID`'s embed sub-test, so
-whichever way Q33 is decided, that sub-test and the golden move together.
+safe set changes nothing about the promoted marshaller.
+
+**Superseded detail (2026-08-21).** The sentence this entry used to carry — that the embed never
+reaches a recognizer, `Embedder` emitting `{object, properties:{name}}` — described the code before
+`embedPromotes` landed (13e29182, "emit a property for an embed that promotes nothing"). An embed
+over an array now becomes an ordinary property named after the type, so `go127_uuid_spec.json` shows
+`Embedder` with `UUID: {string, uuid}` beside `name`, and the recognizers do run there. The
+`TestStdlibUUID` sub-test moved with it. None of that touches the decision above: the promoted
+`MarshalText` is still unread, and a struct embedding one still emits an object.
+
+The drift went unseen because that test is `//go:build go1.27`-tagged and CI ran go1.26; it surfaced
+the day CI moved to go1.27, alongside the `json.RawMessage` alias break (fix/loader-conformance).
 
 ---
 

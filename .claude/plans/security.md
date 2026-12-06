@@ -1,5 +1,5 @@
 > [!NOTE]
-> Last revision: 2026-08-17 (rev 3 — item 4 merged as PR #119; `hack/browser` retirement decided)
+> Last revision: 2026-08-17 (rev 4 — items 1 & 2 done on `config-write-redirect`; nothing outstanding)
 
 # Security posture and scanner-finding triage
 
@@ -11,8 +11,8 @@ the tool could not trace the origin. This plan records the triage rule we settle
 seen so far, and the two genuine issues we found ourselves while checking Aikido's claims.
 
 The durable deliverable is not a set of patches — it is a **written threat model** in `SECURITY.md`, so a dismissed
-finding is closed by pointing at a sentence rather than re-argued from scratch on every scan. That is the main
-outstanding action.
+finding is closed by pointing at a sentence rather than re-argued from scratch on every scan. ✅ That is now written,
+per component, and the two real issues sit inside the boundary it states rather than beside it.
 
 Standing constraint from Fred: **no complexity added to tick boxes on invalid warnings.**
 
@@ -43,52 +43,47 @@ is untrusted**, and so are **assets fetched at build time and published to visit
       undecided call, and now the ONLY security item left before v0.36.4**
    3. ✅ Control characters from scanned source reaching the terminal — merged, PR #119
 4. 📚 Keep the local (non-CI) paths in step with the hardened CI ones
-5. 📝 Retire dead surface rather than defend it — `hack/browser` **decided: delete** (2026-08-17)
+5. ✅ Retire dead surface rather than defend it — `hack/browser` deleted, merged as `0bcfd62e` (#121)
 
 ## Actions
 
 ### Outstanding
 
-1. ⚠️ 😇 **`.codescan.yaml` can redirect where `genspec` writes** — the one real Go finding, and Aikido missed it
-   - `cliconf.search()` (`internal/cliconf/discover.go:114`) walks up to the **filesystem root**: no stop at the module
-     root, the git root or `$HOME`. Running `genspec` inside a repo reads *that repo's* `.codescan.yaml`.
-   - `document.output` is a configurable key (`cmd/genspec/configfile.go:33`) and `cmd/genspec/output.go:72` does an
-     unconstrained `os.WriteFile`. Config loses to anything typed — but the default output is stdout, so a user who
-     passes no `-output` has nothing for it to lose to.
-   - Attack: clone a hostile repo, run `genspec ./...`, and the repo picks the path *and* substantially controls the
-     content (descriptions come from its own doc comments). Deterministic arbitrary file write, any platform.
-   - It matters more than it looks because the toolchain-free loader is sold as never exec'ing anything: users may
-     reasonably believe scanning is inert.
-   - **Recommended fix** (small, in the idiom already there): make `output` — and probably `input` — settable only from
-     a config file the user *named* with `-config`, never from a *discovered* one. Two entries in the existing
-     `notConfigurable` table with a reason string. No path validation, no new machinery, discovered config keeps
-     working for every other key.
-   - Rejected alternative: bounding the upward search at the module root. Reads like a fix, isn't one — the repo root's
-     own `.codescan.yaml` is still attacker-controlled.
-   - Also defensible: do nothing and document it, the way `go build` treats hostile modules. Forfeits something
-     codescan otherwise has. **Fred's call, undecided.**
+Nothing. Items 1–3 are done; see below.
 
-2. 📝 😇 📚 **Write `SECURITY.md`'s threat model** — 3–5 lines, roughly:
-   > codescan is a local developer tool that runs as the invoking user. The command line, the terminal and the process
-   > environment are the user's own, and are not treated as untrusted input. What *is* untrusted: content originating
-   > in a scanned repository (source, doc comments, a discovered `.codescan.yaml`), and assets fetched at build time
-   > and published to visitors of the documentation site.
-   - Point being: the two real issues sit *inside* the stated boundary, so they read as consistent rather than as
-     exceptions, and the dismissals get a citation.
-
-3. 📝 😇 **Retire `hack/browser` — DECIDED 2026-08-17 (Fred): delete it.** A remnant of earlier prototypes,
-   superseded by the playground; its own README already called it "not the playground — the seed of one". Deleting it
-   retires a whole finding class rather than defending it, which is this plan's stated preference.
-   Two inbound references have to go with it, or the deletion leaves dangling links:
-   - `hack/doc-site/genspec-wasi/README.md:13` — links to `../../browser/README.md`
-   - `.github/dependabot.yaml:92` — an exclusion comment explaining why `hack/browser` is deliberately unwatched;
-     the exclusion becomes moot with the directory
-   🔍 One judgement call left: the README carries **measurements** (the round-1 browser-side numbers) that have
-   documentation value independent of the code. If they are worth keeping, move them into
-   `hack/doc-site/genspec-wasi/README.md` in the same commit — otherwise they are lost with the directory, which is
-   fine but should be deliberate rather than incidental.
+🔍 One loose end, noted rather than planned: **`document.input` is still settable from a configuration file**, and it
+is the same shape as the three keys that moved — it names a spec file that is read and merged into the output, so a
+discovered file can point it at any readable path and land its content in the emitted document. Milder (it must parse
+as a spec, and the leak is indirect), but `SECURITY.md` now says paths are command-line only, so this is a small
+inconsistency between the stated posture and the code. Fred's call whether to close it or narrow the sentence.
 
 ### Done
+
+1. ✅ ⚠️ 😇 **`.codescan.yaml` could redirect where `genspec` writes** — **FIXED** on `config-write-redirect`
+   (`fix(cliopts): keep the path options off the configuration file`). The one real Go finding, and Aikido missed it.
+   - The attack, verified end to end: clone a hostile repo, run `genspec ./...`, and its `.codescan.yaml` picks where
+     the document is written *and* largely what is in it, since descriptions come from its own doc comments.
+   - **The fix is not the one this plan recommended.** `notConfigurable` turned out to be the excuse list for the
+     flag-coverage guard and is *not enforced at runtime* — adding entries there would have satisfied the test and
+     closed nothing. Runtime enforcement is the schema.
+   - Nor is it the provenance mechanism drafted next (a `Source` on `Discover`, a shared `RefuseRestricted`): ~100
+     lines for one caller, and Fred cut it. **The rule is the option's, not the file's provenance**: `workdir`,
+     `output` and the TUI's `profile-dir` simply leave the schema. Command line only, nothing to reason about at a
+     call site, and `SECURITY.md`'s sentence becomes literally true.
+   - ⚠️ Cost worth a release note: a project's `.codescan.yaml` can no longer say which directory to scan. Six tests
+     treated that as a feature.
+   - Bonus finding: dismissal ⛔6 below was **stale** — it rested on "the TUI does not use `cliconf` at all", true when
+     written and false since PR #114. `profile-dir` was reachable from a discovered file; it moved with the others.
+
+2. ✅ 📝 😇 📚 **`SECURITY.md` threat model** — **WRITTEN**, same branch, stated per component rather than as one
+   boundary: what the library emits carries text the scanned repo wrote (a laundering vector for anyone rendering or
+   serving it); the TUI must not let that content reach the terminal as instructions; CLI and TUI must not let it
+   choose where they read or write; the playground analyses in the visitor's browser — a property of the *playground*,
+   not of `genspec-wasi`, whose standalone WASI runs read and write whatever the host mounts.
+   - Also corrected: supported version said `0.33.x`, three minors behind, and the first line a reporter reads.
+
+3. ✅ 📝 😇 **Retire `hack/browser`** — **DONE**, merged as `0bcfd62e` ("chore: retire browser+wasi prototype", #121).
+
 
 4. ✅ 😇 **Control characters from scanned source into the terminal** — **FIXED AND MERGED**, PR #119
    (`ef5c149b`, "show control characters instead of obeying them"). Went from ♥️ someday to merged in
@@ -139,6 +134,21 @@ All in master via the `fix/doc-site-mermaid` branch (hashes as rebased on merge)
 4. ✅ `91d6f4d2` **browser probe status line built as text** — three `innerHTML` writes gone from `hack/browser/probe.js`.
    *(Superseded: that directory is now slated for deletion — see Outstanding 3. The fix was right at the time; retiring
    the surface is strictly better than keeping it hardened.)*
+
+### Fixed — a scanned repo choosing where the tool reads and writes ⭐⭐
+
+Branch `config-write-redirect`, 2026-08-17. The one real Go finding on this plan, and the only one a scanner never
+raised.
+
+What makes it worth a star is the *shape* of the fix rather than its size. Two designs were built and thrown away
+first — the one this plan recommended (`notConfigurable`, which turned out to be test-only and would have closed
+nothing) and a provenance mechanism (`Source` on `Discover`, a shared `RefuseRestricted`, ~100 lines for one caller).
+Fred's cut was better than both: **make it a property of the option, not of the file.** `workdir`, `output` and
+`profile-dir` leave the schema; there is no mechanism left to explain, no call site to reason about, and the sentence
+in `SECURITY.md` becomes literally true rather than approximately.
+
+Kept as a rule of thumb: when a control needs a policy engine to express it, check whether the thing being protected
+can simply stop being reachable.
 
 ### Fixed — control characters into the terminal ⭐⭐
 
@@ -196,7 +206,14 @@ gave the truth. Do not trust a browser reload alone when the input is an importe
 
 ### Dismissed ⛔
 
-6. ⛔ **`cmd/genspec-tui/.../profile.go:255` "path traversal", High** — invalid. Full chain: `os.Create(path)` ←
+6. ⛔→❌ **`cmd/genspec-tui/.../profile.go:255` "path traversal", High** — dismissed 2026-08-14, and the dismissal
+   went **stale on 2026-08-17**: one of its three grounds was "there is no config (the TUI does not use `cliconf` at
+   all)", which was true when written and false since PR #114. `profile.profile-dir` was reachable from a *discovered*
+   `.codescan.yaml`, so a scanned repo could pick the directory written into (fixed with outstanding item 1; the
+   content is still pprof output with fixed filenames, so only the location was ever the repo's to choose). The other
+   two grounds hold. **Lesson: a dismissal resting on "component X does not have feature Y" needs re-reading when X
+   gains Y.** Original text follows.
+   Full chain: `os.Create(path)` ←
    `filepath.Join(p.report.Dir, <string literal>)` ← `Profiling{Dir: abs}` ← `filepath.Abs(*c.profileDir)` ← the
    `-profile-dir` flag, only with `-profile`, defaulting to `os.MkdirTemp`. Three claims in the report are factually
    wrong about this code: there is no config (the TUI does not use `cliconf` at all), no UI path (profiling is set at
