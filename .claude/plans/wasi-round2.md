@@ -1,5 +1,5 @@
 > [!NOTE]
-> Last revision: 2026-08-17 — **scrubbed**. Round 1 shipped, and so did most of what round 2 was holding.
+> Last revision: 2026-12-08 — items 11–12 added and fixed (found copying the app into go-swagger). Before: 2026-08-17 — **scrubbed**. Round 1 shipped, and so did most of what round 2 was holding.
 > What is left is nine items, checked against `master` `5e4cf04d` rather than inherited. The closed list
 > is at the bottom, with what closed each one.
 
@@ -81,6 +81,20 @@ of it by other streams rather than here. What survives is a short list with one 
 10. ⚡ **P4 — The scan retains nearly everything it touches** — 372 MB obtained, 352 MB still live, two
     collections. Retention, not churn; the type graph is the suspect. The 64 MB upload ceiling depends on
     this number.
+
+11. ✅ **P1 — The worker logs every WASI call to the console.** Found 2026-12-08 while copying the app into
+    go-swagger's playground. `src/worker/scan-worker.ts` builds the shim with `new WASI(argv, [], fds)`;
+    `@bjorn3/browser_wasi_shim` 0.4.2 calls `debug.enable(options.debug)`, and `enable(undefined)` turns logging
+    **on**. Every path call of a scan prints a `wasi:` line (hundreds per scan on a vendored tree), which also
+    costs time with the devtools open. Fix: `new WASI(argv, [], fds, { debug: false })`.
+    **Done 2026-12-08, PR #200 (2fa055d):** `newWasi` (`src/lib/wasi.ts`) builds the shim with the log off; `wasi.test.ts` fails without it.
+
+12. ✅ **P2 — The standalone page does not fit the window.** `index.html` mounts on
+    `<div data-codescan-playground>`, but `src/styles/base.css` sizes `#app` (layer `cs.page`). With no
+    `id="app"`, the shell grows to its content: the status bar and the diagnostics drawer fall below the fold
+    in `npm run dev` and `vite preview`. Doc-site embedding is not affected (the page sizes the container).
+    Fix: `<div id="app" data-codescan-playground>`. Found 2026-12-08, same copy.
+    **Done 2026-12-08, PR #200 (8af0622):** `index.html` carries the id; `src/page.test.ts` pins it (Vitest stubs CSS, so it cannot check `base.css` too).
 
 ## Closed by the 2026-08-17 scrub
 
